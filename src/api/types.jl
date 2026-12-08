@@ -157,18 +157,19 @@ end
 TypeInfo(julia_type::Type, parser::Function) = TypeInfo(julia_type, CastFn(parser))
 
 function (::_CastCallWrapper)(f::F, valptr::Ptr{Cvoid}, regptr::Ptr{Cvoid}, outptr::Ptr{Cvoid}) where {F}
-    valref = unsafe_pointer_to_objref(valptr)::Base.RefValue{Any}
+    val = unsafe_pointer_to_objref(valptr)::String
     out = unsafe_pointer_to_objref(outptr)::Base.RefValue{Any}
     registry = unsafe_pointer_to_objref(regptr)::Dict{Int, TypeInfo}
-    out[] = f(valref[]::String, registry)
+    out[] = f(val, registry)
     return nothing
 end
 
+# The String is passed by its own object pointer, like the registry; only the
+# result needs a Ref.
 @inline function (c::CastFn)(val::String, registry::Dict{Int, TypeInfo})
-    valref = Ref{Any}(val)
     out = Ref{Any}(nothing)
-    GC.@preserve valref out registry begin
-        ccall(c.ptr, Cvoid, (Ptr{Cvoid}, Ptr{Cvoid}, Ptr{Cvoid}, Ptr{Cvoid}), c.objptr, pointer_from_objref(valref), pointer_from_objref(registry), pointer_from_objref(out))
+    GC.@preserve val out registry begin
+        ccall(c.ptr, Cvoid, (Ptr{Cvoid}, Ptr{Cvoid}, Ptr{Cvoid}, Ptr{Cvoid}), c.objptr, pointer_from_objref(val), pointer_from_objref(registry), pointer_from_objref(out))
     end
     return out[]
 end
