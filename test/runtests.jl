@@ -739,6 +739,17 @@ include("trim_compile_tests.jl")
     @testset "API Type Parsers" begin
         registry = Dict(Postgres.API.DEFAULT_TYPE_REGISTRY)
 
+        # a registered parser receives the field's text unchanged, including
+        # empty, non-ASCII and large values, with a collection during the call
+        seen = String[]
+        Postgres.API.register_type!(registry, 999_998, String; parser=(text::String, registry) -> (GC.gc(false); push!(seen, text); text * "!"))
+        for text in ("", "ação 🐘", "x"^100_000)
+            field = Vector{UInt8}(codeunits(text))
+            @test Postgres.API.parse_value(999_998, view(field, 1:length(field)), registry) == text * "!"
+            @test last(seen) == text
+        end
+        delete!(registry, 999_998)
+
         @test string(Postgres.API.parse_numeric("123.4500")) == "123.4500"
         @test string(Postgres.API.parse_numeric("-0.00120")) == "-0.00120"
         @test string(Postgres.API.parse_numeric("1.23e3")) == "1230"
